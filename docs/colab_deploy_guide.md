@@ -60,9 +60,9 @@
    - **Cell 1**：检查 T4 GPU 与读取配置参数。
    - **Cell 2**：安装并后台启动 Ollama，拉取 `qwen2.5:7b` 并验证 GPU 加载。
    - **Cell 3**：克隆仓库（或读取 `/content/backend/`），安装依赖并启动 `backend/server.py`（监听容器内部 `127.0.0.1:8090`），自动完成鉴权自检。
-   - **Cell 4**：下载 `cloudflared` 并启动临时隧道（首次运行全流程约需 3~5 分钟），输出如下连接信息：
+   - **Cell 4**：启动公网 HTTPS 隧道（首次运行全流程约需 3~5 分钟）。默认先尝试 Cloudflare Quick Tunnel；若遇 Colab 共享 IP 触发 `429` 限流，会自动降级为免账号 `localhost.run`（`https://xxxx.lhr.life`）或 `pinggy.io`（也可在 Secrets 配置 `CF_TUNNEL_TOKEN` 或 `NGROK_AUTHTOKEN` 彻底避免限流），并输出如下连接信息：
      ```text
-     公网地址：https://xxxx-yyyy.trycloudflare.com
+     公网地址：https://xxxx-yyyy.trycloudflare.com（或 https://xxxx.lhr.life）
      端口：443（App 中可留空或填 443）
      访问密钥：<你的 AUTH_SECRET>
      ```
