@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -8,6 +9,7 @@ import re
 import secrets
 import tempfile
 import time
+import traceback
 import urllib.request
 from pathlib import Path
 from typing import Any, List, Optional
@@ -208,7 +210,7 @@ def call_llm(messages: list, reasoning_effort: str = "off") -> str:
         "temperature": 0.7,
         "max_tokens": 512,
     }
-    if reasoning_effort:
+    if reasoning_effort and ":11434" not in LLM_URL:
         body["reasoning_effort"] = reasoning_effort
     payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
@@ -350,6 +352,26 @@ def translate(req: TranslateRequest, _: dict[str, Any] = Depends(verify_token)):
     }
 
 
+def _transcribe_file(tmp_path: str, whisper_lang: Optional[str]) -> str:
+    segments, _ = whisper_model.transcribe(
+        tmp_path,
+        language=whisper_lang,
+        beam_size=1,
+        vad_filter=True,
+    )
+    return " ".join(seg.text.strip() for seg in segments).strip()
+
+
+def _synthesize_wav(tts_text: str, voice: str, speed: float) -> str:
+    lang = "en-gb" if voice.startswith("b") else "en-us"
+    samples, sample_rate = kokoro_model.create(
+        tts_text, voice=voice, speed=speed, lang=lang
+    )
+    buf = io.BytesIO()
+    sf.write(buf, samples, sample_rate, format="WAV")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 @app.post("/api/voice_chat")
 async def voice_chat(
     audio: Optional[UploadFile] = File(None),
@@ -370,6 +392,10 @@ async def voice_chat(
     if audio is not None:
         t0 = time.perf_counter()
         raw_bytes = await audio.read()
+        print(
+            f"[VoiceApp] /api/voice_chat audio={audio.filename} bytes={len(raw_bytes)}",
+            flush=True,
+        )
         suffix = Path(audio.filename or "audio.webm").suffix or ".webm"
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             tmp.write(raw_bytes)
@@ -378,13 +404,12 @@ async def voice_chat(
             whisper_lang = (
                 None if language.strip().lower() in ("", "auto") else language.strip()
             )
-            segments, _ = whisper_model.transcribe(
-                tmp_path,
-                language=whisper_lang,
-                beam_size=1,
-                vad_filter=True,
+            transcript = await asyncio.to_thread(
+                _transcribe_file, tmp_path, whisper_lang
             )
-            transcript = " ".join(seg.text.strip() for seg in segments).strip()
+        except Exception as e:
+            traceback.print_exc()
+            raise HTTPException(status_code=500, detail=f"STT error: {e}")
         finally:
             try:
                 os.unlink(tmp_path)
@@ -412,21 +437,25 @@ async def voice_chat(
 
     t1 = time.perf_counter()
     try:
-        reply = call_llm(messages, reasoning_effort="off")
+        reply = await asyncio.to_thread(call_llm, messages, "off")
     except Exception as e:
+        traceback.print_exc()
         raise HTTPException(status_code=502, detail=f"LLM error: {e}")
     llm_ms = int((time.perf_counter() - t1) * 1000)
 
     t2 = time.perf_counter()
-    tts_text = clean_for_tts(reply)
-    lang = "en-gb" if voice.startswith("b") else "en-us"
-    samples, sample_rate = kokoro_model.create(
-        tts_text, voice=voice, speed=speed, lang=lang
-    )
-    buf = io.BytesIO()
-    sf.write(buf, samples, sample_rate, format="WAV")
-    audio_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    tts_text = clean_for_tts(reply) or "Okay."
+    try:
+        audio_b64 = await asyncio.to_thread(_synthesize_wav, tts_text, voice, speed)
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"TTS error: {e}")
     tts_ms = int((time.perf_counter() - t2) * 1000)
+
+    print(
+        f"[VoiceApp] done stt={stt_ms}ms llm={llm_ms}ms tts={tts_ms}ms",
+        flush=True,
+    )
 
     return JSONResponse({
         "transcript": transcript,

@@ -3,6 +3,8 @@ import 'package:ai_english_talk/models/message.dart';
 import 'package:ai_english_talk/models/server_profile.dart';
 import 'package:ai_english_talk/services/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   group('ApiClient.buildBaseUrl', () {
@@ -64,6 +66,27 @@ void main() {
       expect(
         ApiClient.validatePort('192.168.31.22', ''),
         isNotNull,
+      );
+    });
+
+    test('handles non-JSON 502 gateway response without FormatException', () async {
+      final client = ApiClient(
+        client: MockClient(
+          (_) async => http.Response('error code: 502', 502),
+        ),
+      );
+      await expectLater(
+        () => client.chat(
+          host: 'https://demo.lhr.life',
+          port: 443,
+          token: 'tok',
+          message: 'hello',
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'statusCode', 502)
+              .having((e) => e.message, 'message', contains('502')),
+        ),
       );
     });
   });

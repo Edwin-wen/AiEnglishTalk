@@ -139,16 +139,56 @@ class ApiClient {
     if (response.statusCode == 401) {
       throw const UnauthorizedException('鉴权失败或登录已过期，请重新验证');
     }
+
+    final rawText = response.bodyBytes.isNotEmpty
+        ? utf8.decode(response.bodyBytes, allowMalformed: true).trim()
+        : '';
+
     Map<String, dynamic> body = {};
-    if (response.bodyBytes.isNotEmpty) {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is Map<String, dynamic>) {
-        body = decoded;
+    var isJson = false;
+    if (rawText.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawText);
+        if (decoded is Map<String, dynamic>) {
+          body = decoded;
+          isJson = true;
+        }
+      } on FormatException {
+        isJson = false;
       }
     }
+
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      final detail = body['detail']?.toString() ?? '请求失败 (${response.statusCode})';
-      throw ApiException(detail, statusCode: response.statusCode);
+      if (isJson && body['detail'] != null) {
+        throw ApiException(
+          body['detail'].toString(),
+          statusCode: response.statusCode,
+        );
+      }
+      if (response.statusCode == 502 ||
+          response.statusCode == 503 ||
+          response.statusCode == 504) {
+        throw ApiException(
+          '服务端网关异常 (${response.statusCode})：后端进程可能已退出或响应超时，请查看服务端日志',
+          statusCode: response.statusCode,
+        );
+      }
+      final snippet = rawText.length > 120
+          ? '${rawText.substring(0, 120)}...'
+          : rawText;
+      throw ApiException(
+        snippet.isNotEmpty
+            ? '请求失败 (${response.statusCode})：$snippet'
+            : '请求失败 (${response.statusCode})',
+        statusCode: response.statusCode,
+      );
+    }
+
+    if (rawText.isNotEmpty && !isJson) {
+      throw ApiException(
+        '服务端返回了非 JSON 数据，请检查地址和端口配置',
+        statusCode: response.statusCode,
+      );
     }
     return body;
   }
