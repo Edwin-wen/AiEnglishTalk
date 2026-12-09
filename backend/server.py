@@ -7,6 +7,8 @@ import json
 import os
 import re
 import secrets
+import shutil
+import subprocess
 import tempfile
 import time
 import traceback
@@ -14,6 +16,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, List, Optional
 
+import numpy as np
 import soundfile as sf
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -354,9 +357,46 @@ def translate(req: TranslateRequest, _: dict[str, Any] = Depends(verify_token)):
     }
 
 
+def _decode_audio_to_float32(input_path: str) -> np.ndarray:
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as wav_tmp:
+        wav_path = wav_tmp.name
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-i",
+                input_path,
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "-f",
+                "wav",
+                wav_path,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"ffmpeg decode failed: {proc.stderr.strip()[-300:]}")
+        audio_data, _ = sf.read(wav_path, dtype="float32")
+        if audio_data.ndim > 1:
+            audio_data = audio_data.mean(axis=1)
+        return np.ascontiguousarray(audio_data, dtype=np.float32)
+    finally:
+        try:
+            os.unlink(wav_path)
+        except OSError:
+            pass
+
+
 def _transcribe_file(tmp_path: str, whisper_lang: Optional[str]) -> str:
+    audio_input: Any = tmp_path
+    if shutil.which("ffmpeg"):
+        audio_input = _decode_audio_to_float32(tmp_path)
     segments, _ = whisper_model.transcribe(
-        tmp_path,
+        audio_input,
         language=whisper_lang,
         beam_size=1,
         vad_filter=True,
