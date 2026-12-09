@@ -301,7 +301,8 @@ def chat(req: ChatRequest, _: dict[str, Any] = Depends(verify_token)):
     try:
         reply = call_llm(messages, reasoning_effort=req.reasoning_effort)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"LLM error: {e}")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
     llm_ms = int((time.perf_counter() - t0) * 1000)
     return {
         "reply": reply,
@@ -342,7 +343,8 @@ def translate(req: TranslateRequest, _: dict[str, Any] = Depends(verify_token)):
     try:
         translated = call_llm(messages, reasoning_effort="off")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"LLM error: {e}")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
     llm_ms = int((time.perf_counter() - t0) * 1000)
     return {
         "source_text": text,
@@ -440,7 +442,7 @@ async def voice_chat(
         reply = await asyncio.to_thread(call_llm, messages, "off")
     except Exception as e:
         traceback.print_exc()
-        raise HTTPException(status_code=502, detail=f"LLM error: {e}")
+        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
     llm_ms = int((time.perf_counter() - t1) * 1000)
 
     t2 = time.perf_counter()
