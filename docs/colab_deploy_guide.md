@@ -1,6 +1,10 @@
 # Google Colab 部署与域名穿透操作指引
 
-本文档说明如何将 `AiEnglishTalk` 后端服务部署到 **Google Colab 免费 T4（15GB VRAM）** 环境，并通过 Cloudflare Tunnel 让 Android 手机在公网直连使用，同时保留后续绑定自有域名（如腾讯云 `example.com`）的升级路径。
+本文档说明如何将 `AiEnglishTalk` 后端服务部署到 **Google Colab**（免费 T4 15GB VRAM，或付费 G4 / RTX PRO 6000 96GB VRAM），并通过 Cloudflare Tunnel 让 Android 手机在公网直连使用，同时保留后续绑定自有域名（如腾讯云 `example.com`）的升级路径。
+
+> **本文档与 `colab_deploy.ipynb` 的关系**：Notebook 已改成**按实际显存自动选模型**（G4 上默认选 `qwen4:35b-a3b-nvfp4`，T4 上自动退到 14B 级）。
+> 下文「方案一」中的模型型号仅作为 T4 场景说明；以 Notebook Cell 1 实际打印的选择为准。
+> **固定域名部分（第四、五节）与显卡型号无关，T4 / G4 通用。**
 
 ---
 
@@ -98,26 +102,70 @@
 > **如果 `example.com` 已有国内备案主站**：在 Cloudflare 的 DNS 列表里，把原本主站记录的“橙色小云朵代理”点击关闭，改为**灰色云朵（仅 DNS）**，即可保持原主站直接走国内源站不受影响，仅让 `ai.example.com` 走 Cloudflare Tunnel。
 
 ### 第 2 步：创建 Cloudflare Tunnel 并获取 Tunnel Token
-> **常见误区澄清**：**不要**去 Cloudflare 右上角「用户设置 → API 令牌」里创建 API Token，也不需要手动勾选各种 API 权限；Tunnel 专用 Token 是在 **Zero Trust** 里创建隧道时自动生成的。
+> **常见误区澄清**：**不要**去 Cloudflare 右上角「用户设置 → API 令牌」里创建 API Token，也不需要手动勾选各种 API 权限；Tunnel 专用 Token 是在创建隧道时自动生成的。
 
-1. 访问 [Cloudflare Zero Trust 控制台](https://one.dash.cloudflare.com/)（或在 Cloudflare 左侧菜单点击 **Zero Trust**）。
-2. 进入左侧菜单：**网络（Networks） → 隧道（Tunnels）**（部分新版界面为 **Connectors → Tunnels**）。
-3. 点击 **创建隧道（Create a tunnel）** → 选择连接器类型 **Cloudflared** → 输入隧道名称（如 `colab-ai-talk`）→ 保存。
-4. 在「安装并运行连接器」页面，环境任选 **Debian**（或 Linux），下方会出现一行安装命令，类似：
+1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，在左侧菜单进入 **Networking → Tunnels**
+   （直达链接：`https://dash.cloudflare.com/?to=/:account/tunnels`）。
+   > 旧版界面在 **Zero Trust → Networks → Tunnels**；新界面已把 Tunnels 从 Zero Trust 挪到 **Networking** 下。
+   > 若侧边栏找不到 Tunnels，直接用上面的直达链接。
+2. 点击 **Create a tunnel** → 连接器类型选 **Cloudflared** → 输入隧道名称（如 `colab-ai-talk`）→ 保存。
+3. 在「Install and run a connector」页面，操作系统任选 **Debian**（或 Linux），下方会出现一行安装命令，类似：
    ```bash
-   sudo cloudflared service install eyJhIjoiN2Y...（很长一串 base64 字符）...
+   sudo cloudflared service install eyJhIjoiNGQ5Mjdi...（很长一串 base64 字符）...
    ```
    其中 **`eyJ...` 开头的那一长串就是 `CF_TUNNEL_TOKEN`**，完整复制保存（**不要提交到 GitHub 仓库**）。
 
-### 第 3 步：配置公共主机名（Public Hostname）
-在隧道创建的下一步（**Public Hostname / 公共主机名**）填写：
-- **子域（Subdomain）**：`ai`（最终访问网址为 `https://ai.example.com`）
-- **域（Domain）**：选择 `example.com`
-- **路径**：留空
-- **服务类型（Type）**：`HTTP`
-- **URL**：`127.0.0.1:8090`
+> **Token 结构自检**：Token 是 Base64(JSON)，解码后应含三个字段 —— `a`（Account ID）、`t`（Tunnel UUID）、`s`（Tunnel Secret）。
+> 最近一次实测的 Token 解码结果（可直接对照你的）：
+> ```json
+> {"a": "<账户ID>", "t": "<隧道UUID>", "s": "<48字符密钥>"}
+> ```
+> 由于 `a`、`t`、`s` 齐全，该 Token 本身**是有效格式**。
 
-点击保存后，Cloudflare 会**自动添加 DNS 解析记录并自动配置 HTTPS 证书**。
+### 第 3 步：配置公共主机名（新版中文界面叫「已发布的应用程序」）
+> ⚠️ **新版界面既没有「Public Hostname」页签，也没有这个名字**，这就是你在 Cloudflare 里找不到它的原因。
+> 官方把「Public hostname」重命名为 **Published application（已发布的应用程序）**，位置挪到了隧道的 **Routes（路由）** 页签。
+> 参考官方文档：[Tunnel → Concepts → Routing](https://developers.cloudflare.com/tunnel/concepts/routing/)（原文：
+> *"A published application is a hostname-to-service mapping… Public hostname — The domain or subdomain that users visit… Service — The local address where the application is running"*）。
+
+#### 先认清 4 个选项，别选错
+
+点击 **添加路由（Add route）** 后弹出的 4 个卡片，含义完全不同：
+
+| 卡片（中文） | 英文 | 用途 | 你该选吗 |
+| --- | --- | --- | --- |
+| 🌐 **已发布的应用程序** | Published application | 把**公网域名**映射到本地服务，走 Cloudflare 边缘代理 | ✅ **选这个**（这就是老的 Public Hostname） |
+| 🔒 私有主机名 | Private hostname | 给内网应用用，访问者必须装 WARP 客户端 | ❌ App 在手机上直连，装了也连不上 |
+| 📡 私有 CIDR | Private CIDR | 映射一个内网 IP 网段（如 `10.0.0.0/24`） | ❌ 不是给单个 HTTP 服务用的 |
+| ☁️ Workers VPC | Workers VPC | 让 Cloudflare Workers 访问私有服务 | ❌ 跟手机 App 无关 |
+
+#### 具体填写
+
+1. 进入 **Networking → Tunnels**，点进你的隧道（如 `colab-ai-talk`）。
+2. 切到 **Routes（路由）** 页签 → 点击 **添加路由** → 选 **已发布的应用程序**。
+3. 填写：
+   - **子域（Subdomain）**：`ai`
+   - **域（Domain）**：下拉选 `example.com`
+   - **路径（Path）**：留空
+   - **服务类型（Type）**：`HTTP`
+   - **URL**：`127.0.0.1:8090`
+     （若控件要求完整地址，则填 `http://127.0.0.1:8090` —— 官方要求 HTTP 服务带协议前缀）
+4. 点击 **添加路由 / Add route** 保存。
+
+保存后，Cloudflare 会**自动写入一条指向 `<隧道UUID>.cfargotunnel.com` 的 CNAME 解析，并自动签发 HTTPS 证书**
+（官方原文：*"When you add a route through the dashboard, Cloudflare automatically creates a DNS record pointing the hostname to your tunnel subdomain (`<UUID>.cfargotunnel.com`)"*）。
+
+> 配置完成后，DNS 里应出现 `ai.example.com → <隧道UUID>.cfargotunnel.com` 的 CNAME。
+> 你的隧道 UUID 可在 **Tunnels → 隧道详情 → Overview** 里看到（形如 `c37db122-…`）。
+
+**位置 B（旧版英文界面）**：在隧道详情的 **Public Hostname** 页签点击 **Add a public hostname**，字段同上。
+
+> **怎么判断这一步做没做成功**：配好的话，`ai.example.com` 会有 DNS 解析记录。
+> 在任意终端执行：
+> ```bash
+> dig +short ai.example.com
+> ```
+> 输出为空 ⇒ 路由未配置（或 DNS 还没生效）；输出 IP / CNAME ⇒ 已配置。
 
 #### 为什么填 `127.0.0.1:8090`？没有公网服务器也能通吗？
 可以，完全不需要公网服务器。这里的 `127.0.0.1:8090` 指的是 **Google Colab 容器内部的本地端口**，数据链路如下：
@@ -142,3 +190,80 @@ Google Colab 容器内的 backend/server.py (:8090) ──► Ollama (:11434)
    - 值：粘贴第 2 步复制的 `eyJ...` 隧道令牌，开启笔记本访问权限。
 2. 重新运行 Notebook Cell 4，Cell 会自动识别 `CF_TUNNEL_TOKEN` 并以 Named Tunnel 模式启动。
 3. 在手机 App 中填入 `https://ai.example.com`（端口 `443` 或留空），之后每次 Colab 重启都无需再修改 App 地址。
+
+> ⚠️ **第 2 步与第 3 步是两件事，缺一不可**：
+> - 第 2 步的 Token 只负责「Colab 容器 ↔ Cloudflare 边缘」的**出站连接**
+> - 第 3 步的 Routes 才负责「`ai.example.com` → 你的隧道」的**入站路由**
+>
+> 只填了 Token 没配 Routes 时：隧道日志会显示 `Registered tunnel connection`（看着像成功），
+> 但访问 `https://ai.example.com` 依然打不开，因为边缘不知道这个域名该送给哪条隧道。
+
+---
+
+## 五、固定域名排障速查（实测流程）
+
+按下面顺序逐条排除，每一步都有明确的「通过 / 不通过」判断依据。
+
+### 检查 1：域名的 NS 是否已在 Cloudflare
+```bash
+dig +short NS example.com
+```
+- ✅ 期望输出 `xxx.ns.cloudflare.com.` / `yyy.ns.cloudflare.com.`（说明 NS 已托管成功）
+- ❌ 输出还是腾讯云的 NS ⇒ 回第 1 步改 NS，等 5~30 分钟生效
+
+### 检查 2：Token 是否能建立连接
+在**任意能联网的机器**上（不必是 Colab）临时跑一下，验证 Token 本身有效：
+```bash
+cloudflared tunnel --no-autoupdate run --token "eyJhIjoi...你的Token..."
+```
+- ✅ 通过：日志出现 4 条 `Registered tunnel connection`（connIndex=0~3），随后弹出 `CONNECTIVITY PRE-CHECKS` 表格且 `SUMMARY: Environment is healthy`
+- ❌ 不通过：报 `Unauthorized` / `invalid tunnel secret` ⇒ Token 错误或已被轮换，回第 2 步重新复制
+
+### 检查 3：Routes 是否配置（**最容易漏的一步**）
+```bash
+dig +short ai.example.com
+```
+- ✅ 有输出 ⇒ 路由已配置（Cloudflare 自动写入的 CNAME 到 `<隧道UUID>.cfargotunnel.com`）
+- ❌ 输出为空 ⇒ **Routes 没配**，回第 3 步
+
+> 实测佐证：Token 能连上（检查 2 通过），但 `ai.example.com` 用
+> `dig @1.1.1.1` / `dig @8.8.8.8` 均查不到任何记录，且泛解析探测（随机子域）同样为空
+> ⇒ 说明该隧道当时**确实没有配置任何 ingress 路由**。
+
+### 检查 4：确认路由是否真的下发到了隧道
+配置好 Routes 后，在 cloudflared 日志里应能看到边缘推送配置：
+```bash
+grep -i "Updated to new configuration" /content/logs/cloudflared.log
+```
+- ✅ 有匹配行，且内容包含 `ai.example.com` 与 `http://127.0.0.1:8090`
+- ❌ 完全没有这行 ⇒ 边缘从未推送过 ingress 配置，即 Routes 仍未生效
+
+### 检查 5：端到端连通性（状态码即结论）
+```bash
+curl -I https://ai.example.com/health
+```
+
+下表的状态码含义均为**实测得到**（在本机用假源站 + 真实隧道分别制造 200 / 502 / 1033 三种场景）：
+
+| 现象 | 含义 | 该做什么 |
+| --- | --- | --- |
+| `HTTP/2 200` | ✅ 全链路打通（手机 → Cloudflare → 隧道 → Colab:8090） | 无 |
+| `HTTP 502` + `error code: 502` | 隧道**在线**，但源站 `127.0.0.1:8090` 没在监听 | 回 Colab 确认第 3 格跑完（`server.py` 起来了） |
+| `HTTP 530` + `error code: 1033` | 隧道**没连上**（没有 cloudflared 在跑） | 回 Colab 确认 Cell 4 已运行；若容器被回收需重新「全部运行」 |
+| `NXDOMAIN` / 解析为空 | 域名路由没配 | 回检查 3 |
+| `HTTP 404` | 请求已到达你的服务，只是路径不对 | 检查 App 里填的地址是否少了 `/api` 之类 |
+| `403` 且是 Cloudflare 拦截页 | 触发了 Zero Trust Access 策略 | 检查是否给该主机名加了 Access 应用，或改成 Bypass |
+
+> **502 和 1033 的区别很重要**：前者说明「域名→隧道」这段是通的，问题在 Colab 里；
+> 后者说明「域名→隧道」就断了，问题在隧道进程本身。
+
+### 常见坑
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 侧边栏找不到 Tunnels | 新版已从 Zero Trust 挪到 **Networking → Tunnels** | 用直达链接 `dash.cloudflare.com/?to=/:account/tunnels` |
+| 在「添加路由」里选了「私有主机名」 | 私有主机名需要装 WARP 客户端才能访问 | 改选 **已发布的应用程序** |
+| 找不到 Public Hostname | 新版改名为 **Routes → 添加路由 → 已发布的应用程序**（英文 Published application） | 见第 3 步 |
+| Service URL 存不进去 | 新版要求带协议前缀 | 填 `http://127.0.0.1:8090` 而不是 `127.0.0.1:8090` |
+| 隧道显示 Healthy 但域名打不开 | 只配了 Token 没配 Routes | 回第 3 步 |
+| 配了 Route 但一重启 Colab 就 502 | Colab 容器被回收，`server.py` 没起 | 重新「全部运行」Notebook；域名不用改 |
+| `dig` 查不到，但浏览器能打开 | 本地/运营商 DNS 缓存了旧的「无此记录」 | 换公共 DNS 查证：`dig @1.1.1.1 +short ai.example.com`；本机可 `sudo dscacheutil -flushcache` |
