@@ -131,10 +131,10 @@ flutter build ios --profile
 ./tool/build_ipa.sh        # -> dist/AiEnglishTalk-<版本>-unsigned.ipa
 ```
 
-或者直接从 GitHub 下载（`master` 有相关改动时由 Actions 自动构建）：
+或者直接从 GitHub 下载（`master` 有相关改动时由 Actions 自动构建，同一页还提供 Android APK）：
 
 ```
-https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/ios-ipa
+https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/packages
 ```
 
 > 包是**故意不签名**的。侧载工具会在安装时重签，所以包本身不带任何证书 —— 这既让它能装到

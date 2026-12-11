@@ -184,18 +184,35 @@ flutter build ios --profile
 > 已确认干净构建后，包内只剩 Apple 自己的签名信息（如 `libswift_Concurrency.dylib`
 > 的 `TeamIdentifier=59GAB85EFG`），那属于系统运行时库，与本项目账号无关。
 
-### GitHub Actions 自动出 IPA
+### GitHub Actions 自动出三端安装包
 
-`.github/workflows/ios-ipa.yml` 在 `master` 有相关改动时（或手动触发）构建未签名 IPA，
-发布到固定 tag 的 Release：
+`.github/workflows/packages.yml` 在 `master` 有相关改动时（或手动触发）构建并把产物挂到
+固定 tag 的 Release：
 
 ```
-https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/ios-ipa
+https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/packages
 ```
 
-下载到的 `.ipa` 直接喂给侧载工具即可。跑在 `macos-latest` + 最新稳定 Xcode + Flutter 3.44.9，
-与本机工具链对齐（Dart 3.12.2）。项目用 Swift Package Manager 管 Darwin 插件，没有 Podfile，
-所以 CI 里不需要 `pod install`。
+| 平台 | 产物 | CI 里的做法 | 能直接装吗 |
+|---|---|---|---|
+| Android | `*.apk` | `ubuntu-latest` + JDK 17 + `flutter build apk --release` | ✅ release 构建，沿用 debug 签名可侧载 |
+| iOS | `*-unsigned.ipa` | `macos-latest` + 最新稳定 Xcode + `tool/build_ipa.sh` | 需侧载工具重签 |
+| 鸿蒙 | `*.hap` | **仅手动触发**，跑在自托管 macOS runner | ✅ 用本机 DevEco 签名 |
+
+Flutter 统一钉 3.44.9（Dart 3.12.2），与本机工具链对齐。项目用 Swift Package Manager 管
+Darwin 插件，没有 Podfile，所以 CI 里不需要 `pod install`。
+
+**鸿蒙为什么不能跑在 GitHub 托管 runner 上**，两个硬阻塞：
+
+1. **拿不到 SDK**。`flutter build hap` 需要 OHOS 版 Flutter（在 gitcode，不在 GitHub）
+   加上 DevEco 的 HarmonyOS SDK（API 26）。公共镜像 `repo.huaweicloud.com/harmonyos/sdk/`
+   里**只有 `SDK_2.1.1.22`**，现代 SDK 没有公开下载。
+2. **签不了名**。`ohos/.sign/sign-config.json5` 里的 profile 同时绑定 bundleName 和具体设备的
+   UDID，且按设计不进仓库。即便能构建，产出的也是装不上的未签名 HAP。
+
+所以这个 job 用 `runs-on: [self-hosted, macOS]`，由你在自己 Mac 上注册 runner 后手动触发
+（`workflow_dispatch` 勾选 `build_ohos`）。那台机器上工具链和签名材料都现成，产物直接可装。
+平时不勾选，这个 job 会被跳过，不影响其它两端出包。
 
 ---
 

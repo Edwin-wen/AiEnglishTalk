@@ -1,0 +1,187 @@
+name: Packages
+
+# Builds installable packages for every platform this project supports, and
+# attaches them to a single release (tag: `packages`).
+#
+#   ios      .ipa  — unsigned, side-load with your own Apple ID
+#   android  .apk  — release build, signed with the debug key (installable as is)
+#   ohos     .hap  — manual only; see the note on the ohos job
+#
+# Download: https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_ohos:
+        description: '同时构建鸿蒙 HAP（需要已注册的自托管 macOS runner）'
+        type: boolean
+        default: false
+  push:
+    branches: [master]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'ios/**'
+      - 'ohos/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tool/**'
+      - '.github/workflows/packages.yml'
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    name: iOS ipa
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # The project builds against a recent Xcode; the runner ships several.
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      # Same upstream as the local toolchain: 3.44.9 ships Dart 3.12.2, which is
+      # what pubspec.yaml asks for.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: stable
+          cache: true
+
+      # No Podfile here: Flutter resolves the Darwin plugins over Swift Package
+      # Manager, so there is no `pod install` to run.
+      - name: Build unsigned ipa
+        run: ./tool/build_ipa.sh --out dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-ios
+          path: dist/*.ipa
+          if-no-files-found: error
+
+  android:
+    name: Android apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: stable
+          cache: true
+
+      # AGP 9.3.1 / Gradle 9.5 / kotlin jvmTarget 17 — the build needs a JDK 17+.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept Android licenses
+        run: yes | flutter doctor --android-licenses || true
+
+      - name: Build release apk
+        run: |
+          set -euo pipefail
+          flutter build apk --release
+          version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+          version="${version%%+*}"
+          mkdir -p dist
+          # The release build reuses the debug signing config (see
+          # android/app/build.gradle.kts), which is what makes the apk
+          # installable by sideloading.
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/AiEnglishTalk-${version}.apk"
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-android
+          path: dist/*.apk
+          if-no-files-found: error
+
+  # HarmonyOS is manual-only and needs a self-hosted runner.
+  #
+  # Why: `flutter build hap` needs the OHOS Flutter fork plus the HarmonyOS SDK
+  # (DevEco, API 26). The fork lives on gitcode and the SDK is not on any public
+  # mirror — `repo.huaweicloud.com/harmonyos/sdk/` only carries 2.1.1.22 — so a
+  # GitHub-hosted runner can never assemble it. Signing is the second blocker:
+  # the profile in ohos/.sign/ is bound to this bundle name *and* to specific
+  # device UDIDs, and it is deliberately gitignored.
+  #
+  # So this job runs on your own Mac (register it as a self-hosted runner); there
+  # the whole toolchain and the signing material already exist, and the HAP comes
+  # out signed and installable.
+  ohos:
+    name: HarmonyOS hap (self-hosted)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ohos }}
+    runs-on: [self-hosted, macOS]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build signed hap
+        run: |
+          set -euo pipefail
+          source tool/env.sh
+          use_ohos
+          # Rewrites .flutter-plugins-dependencies with the OHOS SDK; without it
+          # hvigor fails on a missing `plugins.ohos` key.
+          ./tool/prepare_ohos.sh
+          flutter build hap --debug
+          version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+          version="${version%%+*}"
+          mkdir -p dist
+          cp build/ohos/hap/entry-default-signed.hap "dist/AiEnglishTalk-${version}.hap"
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-ohos
+          path: dist/*.hap
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [ios, android, ohos]
+    # Never publish a partial release: iOS and Android must both have succeeded.
+    # The ohos job is expected to be skipped unless explicitly requested.
+    if: ${{ !cancelled() && needs.ios.result == 'success' && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pkg-*
+          path: dist
+          merge-multiple: true
+
+      - name: Show assets
+        run: ls -lh dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: packages
+          name: AiEnglishTalk packages
+          body: |
+            Packages rebuilt automatically from `${{ github.sha }}`.
+
+            | 平台 | 文件 | 安装方式 |
+            |---|---|---|
+            | Android | `*.apk` | 直接安装（release 构建，用 debug key 签名） |
+            | iOS | `*-unsigned.ipa` | 用 Sideloadly / AltStore 以你的 Apple ID 重签后安装 |
+            | HarmonyOS | `*.hap` | 仅手动触发时产出；需 `hdc install`，且已用本机 DevEco 签名 |
+
+            iOS 侧载步骤见仓库 README 的「iOS 侧载安装」一节。免费 Apple ID 签发 7 天后过期。
+          files: dist/*
+          fail_on_unmatched_files: true
+          make_latest: false
