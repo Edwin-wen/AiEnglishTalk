@@ -1,10 +1,13 @@
 # Google Colab 部署与域名穿透操作指引
 
-本文档说明如何将 `AiEnglishTalk` 后端服务部署到 **Google Colab**（免费 T4 15GB VRAM，或付费 G4 / RTX PRO 6000 96GB VRAM），并通过 Cloudflare Tunnel 让 Android 手机在公网直连使用，同时保留后续绑定自有域名（如腾讯云 `example.com`）的升级路径。
+本文档说明如何将 `AiEnglishTalk` 后端服务部署到 **Google Colab 免费 T4（15GB VRAM）**，并通过 Cloudflare Tunnel 让 Android 手机在公网直连使用，同时保留后续绑定自有域名（如腾讯云 `example.com`）的升级路径。
 
-> **本文档与 `colab_deploy.ipynb` 的关系**：Notebook 已改成**按实际显存自动选模型**（G4 上默认选 `qwen4:35b-a3b-nvfp4`，T4 上自动退到 14B 级）。
-> 下文「方案一」中的模型型号仅作为 T4 场景说明；以 Notebook Cell 1 实际打印的选择为准。
-> **固定域名部分（第四、五节）与显卡型号无关，T4 / G4 通用。**
+> **本文档与 `colab_deploy.ipynb` 的关系**：Notebook 的默认配置就是**免费 T4**：
+> LLM 用 `qwen2.5:7b`（约 4.7GB，可完整装进 15GB 显存），Whisper 用 `small` + CPU int8。
+> Cell 1 的 `LLM_MODEL` 还有一个 `auto（按显存与优先级自动选）` 选项，是留给 A100 / L4 / G4
+> 这类大显存卡的 —— 它会按实际显存挑最大的、能完整装入的模型。**在 T4 上保持默认的
+> `qwen2.5:7b` 即可**，不要改成 auto 之外的大家伙：35GB 的 Qwen4-35B 和 70B+ 模型都会 OOM。
+> **固定域名部分（第四、五节）与显卡型号无关。**
 
 ---
 
