@@ -59,6 +59,9 @@ command -v flutter >/dev/null 2>&1 || { echo "error: flutter not found on PATH" 
 version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
 base_version="${version%%+*}"
 mkdir -p "$out_dir"
+# zip runs inside the staging directory, so a relative --out would resolve
+# against that temp dir instead of the repo. Pin it to an absolute path.
+out_dir="$(cd "$out_dir" && pwd)"
 ipa_path="$out_dir/AiEnglishTalk-${base_version}-$( [ "$signed" -eq 1 ] && echo signed || echo unsigned ).ipa"
 
 echo "== flutter: $(flutter --version 2>/dev/null | head -1)"
