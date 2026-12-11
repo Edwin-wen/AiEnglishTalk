@@ -51,3 +51,6 @@ app.*.map.json
 backend/.auth_secret
 backend/__pycache__/
 backend/models/
+
+# Xcode writes here when a build runs from the ios/ directory.
+/ios/Build/

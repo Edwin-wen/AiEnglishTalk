@@ -1,5 +1,5 @@
 name: ai_english_talk
-description: "A new Flutter project."
+description: "Local LLM conversation client for Android, iOS and HarmonyOS."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -18,8 +18,13 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # of the product and file versions while build-number is used as the build suffix.
 version: 1.0.0+1
 
+# Both toolchains in this project report Dart 3.12.2:
+#   official  Flutter 3.44.9           (Android / iOS)
+#   OHOS fork Flutter 3.44.9+ohos-1.0.0 (HarmonyOS)
+# `+ohos-1.0.0` is SemVer build metadata, so the framework is the same 3.44.9.
+# Keeping ONE constraint is what lets all three targets share this lib/.
 environment:
-  sdk: ^3.14.2
+  sdk: ^3.12.2
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -30,7 +35,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
   http: ^1.2.2
   provider: ^6.1.2
   shared_preferences: ^2.3.2
@@ -39,12 +43,25 @@ dependencies:
   path_provider: ^2.1.4
   uuid: ^4.5.1
 
+  # HarmonyOS platform implementations. Federated plugins: the official SDK
+  # records these but never registers them on Android/iOS, and only the OHOS
+  # toolchain (`pub get` with the fork) writes a `plugins.ohos` list.
+  #
+  # Audio has no usable HarmonyOS implementation on pub.dev, so recording and
+  # playback on that platform go through our own ArkTS bridge in `ohos/`
+  # (see `lib/services/audio/ohos_audio_backend.dart`).
+  path_provider_ohos: ^2.2.1
+  shared_preferences_ohos: ^2.2.0
+
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  # Drives the app on a real device; see integration_test/live_network_test.dart.
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to

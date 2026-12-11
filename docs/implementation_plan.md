@@ -5,8 +5,10 @@
 - **Flutter 项目路径**：`~/github/Edwin/AiEnglishTalk`
 - **Flutter SDK 路径**：`~/ENV/flutter`
 - **目标平台**：Android、iOS、鸿蒙（HarmonyOS）
-  - **本次交付范围**：优先完成并验证 **Android** 端构建、安装与端到端联调通过。
-  - **后续迭代**：基于统一抽象的平台通道与网络/音频封装，后续补充 iOS 与鸿蒙平台配置及真机适配。
+  - **当前交付范围**：三端（Android / iOS / 鸿蒙）**均已构建通过**，共用同一份 `lib/`。
+    Android 已完成端到端联调；iOS 与鸿蒙已完成构建与原生配置，待真机验证语音链路。
+  - **平台适配细节**（两套 SDK、插件选型、权限声明、已知坑）见
+    [platforms.md](platforms.md)。
 - **本机大模型服务路径**：`~/Application/local_llm`
   - **大语言模型引擎**：`llama.cpp`（`Qwen4-35B-A3B`），默认监听 `127.0.0.1:8080`，提供 OpenAI 兼容接口（`/v1/chat/completions`）。
   - **语音与网关服务**：`voice_app/server.py`（FastAPI + `faster-whisper` STT + `kokoro-onnx` TTS），当前默认监听 `127.0.0.1:8090` 且尚未接入鉴权与翻译接口。

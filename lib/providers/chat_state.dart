@@ -28,11 +28,16 @@ class ChatState extends ChangeNotifier {
   final Set<String> _translatingMessageIds = {};
   String? _playingMessageId;
   StreamSubscription<String?>? _playSub;
+  StreamSubscription<String>? _playErrorSub;
   String? _errorMessage;
 
   ChatState(this._storage, this._api, this._audio, this._appState) {
     _playSub = _audio.playingMessageStream.listen((msgId) {
       _playingMessageId = msgId;
+      notifyListeners();
+    });
+    _playErrorSub = _audio.playbackErrors.listen((message) {
+      _errorMessage = '音频播放失败：$message';
       notifyListeners();
     });
   }
@@ -453,6 +458,7 @@ class ChatState extends ChangeNotifier {
   void dispose() {
     _recordTimer?.cancel();
     _playSub?.cancel();
+    _playErrorSub?.cancel();
     super.dispose();
   }
 }

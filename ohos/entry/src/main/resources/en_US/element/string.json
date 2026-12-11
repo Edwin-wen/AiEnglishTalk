@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "AiEnglishTalk 本地大模型对话客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "本地大模型语音与文字对话"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "AiEnglishTalk"
+    },
+    {
+      "name": "mic_permission_reason",
+      "value": "Microphone access is required for voice chat"
+    }
+  ]
+}

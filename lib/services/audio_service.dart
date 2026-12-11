@@ -2,35 +2,60 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 
+import 'audio/audio_backend.dart';
+import 'audio/ohos_audio_backend.dart';
+import 'audio/plugin_audio_backend.dart';
+
+/// Recording, playback and the local audio cache.
+///
+/// All platform-specific work is delegated to an [AudioBackend]; this class owns
+/// the parts that are the same everywhere: where files live, how a base64 WAV
+/// from the gateway becomes a file, and which message is currently playing.
 class AudioService {
-  final AudioRecorder _recorder = AudioRecorder();
-  final AudioPlayer _player = AudioPlayer();
+  AudioService({AudioBackend? backend})
+      : _backend = backend ?? _createBackend() {
+    _completedSub = _backend.playbackCompleted.listen((failure) {
+      _currentPlayingMessageId = null;
+      _playingMessageController.add(null);
+      if (failure != null) {
+        _playbackErrors.add(failure);
+      }
+    });
+  }
+
+  final AudioBackend _backend;
   final Uuid _uuid = const Uuid();
 
   final StreamController<String?> _playingMessageController =
       StreamController<String?>.broadcast();
-  String? _currentPlayingMessageId;
-  DateTime? _recordStartAt;
-  String? _recordingPath;
+  final StreamController<String> _playbackErrors =
+      StreamController<String>.broadcast();
+  StreamSubscription<String?>? _completedSub;
 
-  AudioService() {
-    _player.onPlayerComplete.listen((_) {
-      _currentPlayingMessageId = null;
-      _playingMessageController.add(null);
-    });
+  String? _currentPlayingMessageId;
+
+  /// Picks the backend for the running platform.
+  ///
+  /// `Platform.isOhos` only exists in the OHOS SDK fork, so the check has to be
+  /// the raw operating-system string: this file must compile under the official
+  /// SDK used for Android and iOS too.
+  static AudioBackend _createBackend() {
+    if (Platform.operatingSystem == 'ohos') return OhosAudioBackend();
+    return PluginAudioBackend();
   }
 
   Stream<String?> get playingMessageStream => _playingMessageController.stream;
+
+  /// Playback failures the UI should show. The bubble is already reset to
+  /// "stopped" by the time this fires.
+  Stream<String> get playbackErrors => _playbackErrors.stream;
+
   String? get currentPlayingMessageId => _currentPlayingMessageId;
 
-  Future<bool> hasPermission() async {
-    return await _recorder.hasPermission();
-  }
+  Future<bool> hasPermission() => _backend.hasPermission();
 
   Future<Directory> _audioDir() async {
     final base = await getApplicationDocumentsDirectory();
@@ -42,54 +67,27 @@ class AudioService {
   }
 
   Future<bool> startRecording() async {
-    final granted = await _recorder.hasPermission();
-    if (!granted) return false;
-
     final dir = await _audioDir();
+    // `.m4a` (AAC-LC) is produced by both backends: AVRecorder on HarmonyOS and
+    // the `record` plugin elsewhere.
     final path = '${dir.path}/rec_${_uuid.v4()}.m4a';
-    await _recorder.start(
-      const RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        bitRate: 128000,
-        sampleRate: 16000,
-      ),
-      path: path,
-    );
-    _recordingPath = path;
-    _recordStartAt = DateTime.now();
-    return true;
+    return _backend.startRecording(path);
   }
 
-  Future<({String? path, int durationMs})> stopRecording({
-    bool cancel = false,
-  }) async {
-    final recordedPath = await _recorder.stop();
-    final start = _recordStartAt;
-    _recordStartAt = null;
-    final path = recordedPath ?? _recordingPath;
-    _recordingPath = null;
+  Future<Recording> stopRecording({bool cancel = false}) =>
+      _backend.stopRecording(cancel: cancel);
 
-    final durationMs = start == null
-        ? 0
-        : DateTime.now().difference(start).inMilliseconds;
-
-    if (cancel && path != null) {
-      final file = File(path);
-      if (await file.exists()) {
-        await file.delete();
-      }
-      return (path: null, durationMs: 0);
-    }
-    return (path: path, durationMs: durationMs);
-  }
-
+  /// Writes a base64 WAV returned by `/api/voice_chat` into the audio cache.
+  ///
+  /// The gateway synthesises 24 kHz 16-bit mono PCM WAV, so the duration is read
+  /// straight out of the RIFF header (byte rate at offset 28) instead of being
+  /// guessed from the payload size.
   Future<({String path, int durationMs})> saveBase64Wav(String b64) async {
     final bytes = base64Decode(b64);
     final dir = await _audioDir();
     final file = File('${dir.path}/tts_${_uuid.v4()}.wav');
     await file.writeAsBytes(bytes, flush: true);
 
-    // Estimate WAV duration from 44-byte PCM header or byte rate (Kokoro outputs 24kHz 16-bit mono WAV)
     var durationMs = 0;
     if (bytes.length > 44) {
       final byteRate = _readUint32Le(bytes, 28);
@@ -112,21 +110,22 @@ class AudioService {
       await stopPlayback();
       return;
     }
-    await _player.stop();
+    await _backend.stop();
     _currentPlayingMessageId = messageId;
     _playingMessageController.add(messageId);
-    await _player.play(DeviceFileSource(audioPath));
+    await _backend.play(audioPath);
   }
 
   Future<void> stopPlayback() async {
-    await _player.stop();
+    await _backend.stop();
     _currentPlayingMessageId = null;
     _playingMessageController.add(null);
   }
 
-  void dispose() {
-    _recorder.dispose();
-    _player.dispose();
-    _playingMessageController.close();
+  Future<void> dispose() async {
+    await _completedSub?.cancel();
+    await _backend.dispose();
+    await _playbackErrors.close();
+    await _playingMessageController.close();
   }
 }
