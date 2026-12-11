@@ -135,12 +135,64 @@ flutter build ios --profile
 ### iOS 签名
 
 `ios/Runner.xcodeproj/project.pbxproj` 里写的是 `DEVELOPMENT_TEAM` + `CODE_SIGN_STYLE = Automatic`，
-`flutter build ios` 会自动取匹配的开发证书与描述文件。实测产物：
+`flutter build ios` 会自动取匹配的开发证书与描述文件。
+
+**当前用的是个人账号**（免费 Apple ID）：
+
+| Team ID | 账号 | 用途 |
+|---|---|---|
+| `<TEAM_ID>` | `<APPLE_ID>` | **当前使用**（个人） |
+| `<TEAM_ID>` | <NAME> | 工作团队，已弃用 |
+
+换账号时改 `project.pbxproj` 里的三处 `DEVELOPMENT_TEAM` 即可（Xcode 里改 Signing Team 效果相同）。
+
+实测产物：
 
 - `codesign -dv` → `Authority=Apple Development: …`，标识 `com.edwin.aiEnglishTalk`
 - 内嵌 profile 的 `ProvisionedDevices` 包含目标机 UDID `<DEVICE_UDID>…601E`
 
 装真机：`xcrun devicectl device install app --device <id> build/ios/iphoneos/Runner.app`
+
+### iOS 打包成 IPA（侧载用）
+
+```sh
+./tool/build_ipa.sh                  # 未签名，输出 dist/AiEnglishTalk-<版本>-unsigned.ipa
+./tool/build_ipa.sh --signed         # 用当前 DEVELOPMENT_TEAM 签名，仅自己设备用
+```
+
+默认出**未签名**包。这不是偷懒，而是侧载的正确形态：Sideloadly / AltStore 这类工具
+会在安装时用**你自己的 Apple ID** 重签，所以包本身不该带任何人的证书。
+个人（免费）账号签出来的描述文件 **7 天过期**，到期重新侧载一次即可。
+
+> ⚠️ `--signed` 产出的包内嵌你的证书和描述文件（含设备 UDID），**绝不能**上传到公开仓库。
+> `dist/` 已加入 `.gitignore`。本仓库的 GitHub Actions 只发布未签名包。
+
+**一个必须知道的坑**：`--no-codesign` 的**增量**构建会复用 DerivedData 里上次签名构建的产物。
+实测残留的 `libswift_Concurrency.dylib` 仍带着上一次的团队签名（`<TEAM_ID>`），
+而 app 根目录还会留下 `embedded.mobileprovision` 和 `_CodeSignature`。发布这种包等于泄露账号信息。
+
+所以脚本默认先 `flutter clean`，并在打包后做两道校验：
+
+1. `codesign -dv` 必须报 `not signed at all`
+2. 包里不能出现 `project.pbxproj` 里的 `DEVELOPMENT_TEAM`
+
+两个校验任一不过就拒绝出包。确实想跳过 clean 用 `--no-clean`，但校验照样会拦。
+
+> 已确认干净构建后，包内只剩 Apple 自己的签名信息（如 `libswift_Concurrency.dylib`
+> 的 `TeamIdentifier=59GAB85EFG`），那属于系统运行时库，与本项目账号无关。
+
+### GitHub Actions 自动出 IPA
+
+`.github/workflows/ios-ipa.yml` 在 `master` 有相关改动时（或手动触发）构建未签名 IPA，
+发布到固定 tag 的 Release：
+
+```
+https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/ios-ipa
+```
+
+下载到的 `.ipa` 直接喂给侧载工具即可。跑在 `macos-latest` + 最新稳定 Xcode + Flutter 3.44.9，
+与本机工具链对齐（Dart 3.12.2）。项目用 Swift Package Manager 管 Darwin 插件，没有 Podfile，
+所以 CI 里不需要 `pod install`。
 
 ---
 

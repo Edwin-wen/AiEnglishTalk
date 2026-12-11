@@ -1,0 +1,98 @@
+name: iOS IPA
+
+# Builds an **unsigned** iOS .ipa and publishes it as a GitHub Release asset, so
+# it can be downloaded and sideloaded (Sideloadly / AltStore / Scarlet …).
+#
+# The artifact is deliberately unsigned: sideloading tools re-sign it with your
+# own Apple ID on the way in, which is what makes it installable on a device that
+# is not registered to any developer team. Signing it here is not possible
+# anyway (no certificate in CI) and would be wrong to publish — a signed ipa
+# embeds a certificate and a provisioning profile listing device UDIDs.
+#
+# Download: https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/ios-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'lib/**'
+      - 'ios/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tool/build_ipa.sh'
+      - '.github/workflows/ios-ipa.yml'
+
+# One ipa at a time; a newer push supersedes an in-flight build.
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The project was developed against a recent Xcode; the runner ships
+      # several, so pick the newest stable rather than whatever is default.
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      # Pinned to the same upstream as the local toolchain: 3.44.9 gives Dart
+      # 3.12.2, which is what pubspec.yaml asks for.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: stable
+          cache: true
+
+      - name: Show toolchain
+        run: |
+          flutter --version
+          xcodebuild -version
+
+      # No Podfile in this project: Flutter resolves the Darwin plugins through
+      # Swift Package Manager, so there is no `pod install` step to run.
+      - name: Build unsigned ipa
+        run: ./tool/build_ipa.sh --out dist
+
+      - name: Upload run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa-unsigned
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-ipa
+          name: iOS IPA (unsigned, sideload-ready)
+          body: |
+            Unsigned iOS build of AiEnglishTalk, rebuilt automatically from
+            `${{ github.sha }}`.
+
+            **How to install**
+
+            1. Download the `.ipa` below.
+            2. Feed it to a sideloading tool (Sideloadly, AltStore, Scarlet …)
+               together with your Apple ID; the tool signs it on the way in.
+            3. Trust the developer profile on the device under
+               Settings → General → VPN & Device Management.
+
+            Notes:
+
+            - A free Apple ID signs for **7 days**; re-sideload when it expires.
+            - A signed ipa would embed a certificate and a provisioning profile
+              with device UDIDs, so it is intentionally built unsigned.
+          files: dist/*.ipa
+          fail_on_unmatched_files: true
+          make_latest: false

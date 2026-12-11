@@ -54,3 +54,7 @@ backend/models/
 
 # Xcode writes here when a build runs from the ios/ directory.
 /ios/Build/
+
+# Locally produced ipa artifacts (tool/build_ipa.sh). Never commit them: the
+# signed variant embeds a certificate and a provisioning profile.
+/dist/

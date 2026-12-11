@@ -54,6 +54,25 @@ hdc shell aa start -a EntryAbility -b com.edwin.aienglishtalk
 xcrun devicectl device install app --device <id> build/ios/iphoneos/Runner.app  # iOS
 ```
 
+**iOS 侧载（不装 Xcode 也能装）**：打成 IPA 交给 Sideloadly / AltStore 等工具，
+
+```sh
+./tool/build_ipa.sh        # 未签名，输出 dist/AiEnglishTalk-<版本>-unsigned.ipa
+```
+
+包是**故意不签名**的 —— 侧载工具会用你自己的 Apple ID 在安装时重签，所以包本身不带任何证书。
+个人（免费）账号 7 天过期，到期重新侧载一次。
+
+也可以直接从 GitHub 下载（推送后由 Actions 自动构建）：
+
+```
+https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/ios-ipa
+```
+
+> 签名用的 Team 是个人账号 `<TEAM_ID>`。`--signed` 出的包内嵌证书与设备 UDID，
+> 只能自己用，`dist/` 已在 `.gitignore` 里。细节见
+> [docs/platforms.md](docs/platforms.md#ios-打包成-ipa侧载用)。
+
 ### iOS 真机：debug 包点不开（iOS 14+）
 
 装上 debug 包后点桌面图标，只会看到一行白底文字：
