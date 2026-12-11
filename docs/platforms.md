@@ -167,6 +167,9 @@ flutter build ios --profile
 > ⚠️ `--signed` 产出的包内嵌你的证书和描述文件（含设备 UDID），**绝不能**上传到公开仓库。
 > `dist/` 已加入 `.gitignore`。本仓库的 GitHub Actions 只发布未签名包。
 
+侧载的完整操作步骤（开发者模式、工具选择、信任证书、7 天续签）写在
+[README 的「iOS 侧载安装」](../README.md#ios-侧载安装不用-xcode)。
+
 **一个必须知道的坑**：`--no-codesign` 的**增量**构建会复用 DerivedData 里上次签名构建的产物。
 实测残留的 `libswift_Concurrency.dylib` 仍带着上一次的团队签名（`<TEAM_ID>`），
 而 app 根目录还会留下 `embedded.mobileprovision` 和 `_CodeSignature`。发布这种包等于泄露账号信息。

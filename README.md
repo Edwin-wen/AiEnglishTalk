@@ -54,24 +54,8 @@ hdc shell aa start -a EntryAbility -b com.edwin.aienglishtalk
 xcrun devicectl device install app --device <id> build/ios/iphoneos/Runner.app  # iOS
 ```
 
-**iOS 侧载（不装 Xcode 也能装）**：打成 IPA 交给 Sideloadly / AltStore 等工具，
-
-```sh
-./tool/build_ipa.sh        # 未签名，输出 dist/AiEnglishTalk-<版本>-unsigned.ipa
-```
-
-包是**故意不签名**的 —— 侧载工具会用你自己的 Apple ID 在安装时重签，所以包本身不带任何证书。
-个人（免费）账号 7 天过期，到期重新侧载一次。
-
-也可以直接从 GitHub 下载（推送后由 Actions 自动构建）：
-
-```
-https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/ios-ipa
-```
-
-> 签名用的 Team 是个人账号 `<TEAM_ID>`。`--signed` 出的包内嵌证书与设备 UDID，
-> 只能自己用，`dist/` 已在 `.gitignore` 里。细节见
-> [docs/platforms.md](docs/platforms.md#ios-打包成-ipa侧载用)。
+**iOS 侧载（不用 Xcode）**：拿 IPA 交给 Sideloadly / AltStore 等工具签名安装，
+完整步骤见 [iOS 侧载安装](#ios-侧载安装不用-xcode)。
 
 ### iOS 真机：debug 包点不开（iOS 14+）
 
@@ -132,6 +116,85 @@ flutter build ios --profile
 
 平台适配的完整说明（权限声明、包名、为什么音频要自己写、两套 SDK 的坑）见
 [docs/platforms.md](docs/platforms.md)。
+
+## iOS 侧载安装（不用 Xcode）
+
+不需要开发者账号付费，也不需要装 Xcode：拿一个未签名 IPA，用侧载工具在安装时用你的
+**个人 Apple ID** 现场重签。
+
+### 1. 拿到 IPA
+
+两种方式任选：
+
+```sh
+# 本地构建
+./tool/build_ipa.sh        # -> dist/AiEnglishTalk-<版本>-unsigned.ipa
+```
+
+或者直接从 GitHub 下载（`master` 有相关改动时由 Actions 自动构建）：
+
+```
+https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/ios-ipa
+```
+
+> 包是**故意不签名**的。侧载工具会在安装时重签，所以包本身不带任何证书 —— 这既让它能装到
+> 你的设备上，也避免把别人的证书和设备 UDID 传出去。
+
+### 2. 准备设备
+
+1. 用数据线把 iPhone 连到电脑，手机上点「信任此电脑」，并保持解锁
+2. **打开开发者模式**（iOS 16+ 必需）：
+   设置 → 隐私与安全性 → 开发者模式 → 打开 → 按提示重启 → 重启后再确认一次
+   - 如果设置里**找不到**这一项：先用侧载工具尝试安装一次（或把设备连一次装有 Xcode 的 Mac），
+     这个开关才会出现
+
+### 3. 用侧载工具安装
+
+以 **Sideloadly**（Windows / macOS 都有）为例：
+
+1. 安装并打开 Sideloadly
+2. 确认左上角识别到了你的 iPhone
+3. 把 `.ipa` 拖进 Sideloadly 的 IPA 框（或点 IPA 图标选择文件）
+4. 在 **Apple ID** 栏填你的 Apple ID
+5. 点 **Start**，按提示输入密码；开了双重认证会要你填一次验证码
+6. 等到出现 `Done` 即安装完成
+
+**AltStore** 的区别：先在电脑装 AltServer、手机装 AltStore，
+再用 AltStore 的 `My Apps → +` 选这个 IPA。它的好处是设备与电脑在同一 Wi-Fi 时，
+每 7 天会自动帮你续签。
+
+> 其他工具（Scarlet、ESign、Bullfrog Assistant 等）流程大同小异，本质都是「拿 Apple ID 重签」。
+
+### 4. 信任开发者证书（首次必做）
+
+设置 → 通用 → VPN 与设备管理 → **开发者 App** → 选中你的 Apple ID → 信任
+
+不信任的话，点图标会提示「无法验证」或直接闪退。
+
+### 5. 打开 App
+
+桌面出现 **Ai English Talk**，点击即可。首次进入需要在登录页填服务端地址、端口、
+访问密钥（见 [首次连接](#首次连接)）。
+
+### 免费账号的限制
+
+- **7 天过期**：到期后 App 打不开，重新侧载一次即可；AltStore 可在同一 Wi-Fi 下自动续签
+- **同时最多 3 个**自签 App
+- 证书只绑定你的 Apple ID 和这台设备，**别人要装得用他自己的账号签**
+
+### 常见问题
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| 提示「无法验证 App」、闪退 | 没做第 4 步，去信任开发者证书 |
+| 提示「Developer Mode disabled」 | 没开第 2 步的开发者模式 |
+| 装完几天后突然打不开 | 7 天到期，重新侧载 |
+| 安装时卡在 `Generating...` | 双重认证没填验证码，或网络问题 |
+| 重装后数据没了 | 工具改了 Bundle ID（为避开冲突）。用原 Bundle ID 覆盖安装才会保留数据 |
+
+> 签名用的 Team 是个人账号 `<TEAM_ID>`。`--signed` 出的包内嵌证书与设备 UDID，
+> 只能自己用，`dist/` 已在 `.gitignore` 里。细节见
+> [docs/platforms.md](docs/platforms.md#ios-打包成-ipa侧载用)。
 
 ## 首次连接
 
