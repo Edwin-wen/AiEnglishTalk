@@ -47,7 +47,7 @@
 
 #### 第 1 步：在 Google Colab 打开 Notebook
 1. 浏览器打开 [Google Colab](https://colab.research.google.com/) 并登录 Google 账号。
-2. 点击 **文件 → 上传笔记本**，选择本机仓库中的 [colab_deploy.ipynb](file://~/github/Edwin/AiEnglishTalk/backend/colab_deploy.ipynb)（或在 Colab GitHub 页签直接加载你的仓库）。
+2. 点击 **文件 → 上传笔记本**，选择本机仓库中的 `colab_deploy.ipynb`（或在 Colab GitHub 页签直接加载你的仓库）。
 
 #### 第 2 步：开启免费 T4 GPU
 - 顶部菜单选择 **代码执行程序 → 更改运行时类型 → 硬件加速器选择 `T4 GPU` → 保存**。
@@ -59,7 +59,7 @@
      - `GITHUB_PAT`：填入具备该仓库 `Contents: Read-only` 权限的 Fine-grained PAT（**切勿写入代码或提交到仓库**）。Cell 3 会从 Secrets 安全读取并在内存中完成 `git clone`，随后立即清除认证 URL。
   2. Notebook Cell 1 的 `REPO_URL` 已默认预填为 `https://github.com/Edwin-wen/AiEnglishTalk.git`。
 - **方式 B（不拉 GitHub，手动上传试跑）**：
-  1. 点击 Colab 左侧 **文件夹图标** → 右键新建目录 `backend` → 将本机 [server.py](file://~/github/Edwin/AiEnglishTalk/backend/server.py) 与 [requirements.txt](file://~/github/Edwin/AiEnglishTalk/backend/requirements.txt) 上传到 `/content/backend/`。
+  1. 点击 Colab 左侧 **文件夹图标** → 右键新建目录 `backend` → 将本机 `server.py` 与 `requirements.txt` 上传到 `/content/backend/`。
   2. 把 Cell 1 的 `REPO_URL` 清空，第 3 格会自动读取 `/content/backend/server.py`。
 
 #### 第 4 步：点击「全部运行」启动服务

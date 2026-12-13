@@ -2,8 +2,8 @@
 
 ## 1. 项目基本信息
 
-- **Flutter 项目路径**：`~/github/Edwin/AiEnglishTalk`
-- **Flutter SDK 路径**：`~/ENV/flutter`
+- **Flutter 项目路径**：`.`
+- **Flutter SDK 路径**：`~/.local/flutter`
 - **目标平台**：Android、iOS、鸿蒙（HarmonyOS）
   - **当前交付范围**：三端（Android / iOS / 鸿蒙）**均已构建通过**，共用同一份 `lib/`。
     Android 已完成端到端联调；iOS 与鸿蒙已完成构建与原生配置，待真机验证语音链路。
@@ -60,7 +60,7 @@
 ## 3. Flutter 项目目录规划
 
 ```text
-~/github/Edwin/AiEnglishTalk/
+./
 ├── docs/                                  # 设计与实现文档
 │   ├── implementation_plan.md
 │   ├── api_spec.md
@@ -108,7 +108,7 @@
    - 支持读取配置/环境变量中的 `AUTH_SECRET`（未设置时提供明确提示或安全默认值），启动就绪后打印本机局域网 IPv4 与 IPv6 访问示例。
 
 ### 阶段 2：Flutter 项目初始化与 Android 平台配置
-1. 使用 `~/ENV/flutter/bin/flutter` 在 `~/github/Edwin/AiEnglishTalk` 初始化 Flutter 工程（保留现有 `docs/`、`plan/` 与 `.git`）。
+1. 使用 `~/.local/flutter/bin/flutter` 在 `.` 初始化 Flutter 工程（保留现有 `docs/`、`plan/` 与 `.git`）。
 2. 配置 `pubspec.yaml` 核心依赖（HTTP 客户端、状态管理、本地持久化、录音与音频播放、路径管理、UUID 等）。
 3. 配置 Android 原生工程：
    - `AndroidManifest.xml` 添加 `INTERNET`、`RECORD_AUDIO` 权限及 `android:usesCleartextTraffic="true"`（支持局域网 HTTP 直连）。
@@ -147,8 +147,8 @@
 - [ ] 携带有效 `Bearer <token>` 调用 `/api/chat`、`/api/voice_chat`、`/api/translate` 均正常返回结果。
 
 ### 5.2 Flutter 与 Android 验证
-- [ ] 运行 `~/ENV/flutter/bin/flutter analyze` 无 error/warning。
-- [ ] 运行 `~/ENV/flutter/bin/flutter test` 全部通过（涵盖 IPv6 URL 拼接、数据模型序列化、核心状态逻辑）。
+- [ ] 运行 `~/.local/flutter/bin/flutter analyze` 无 error/warning。
+- [ ] 运行 `~/.local/flutter/bin/flutter test` 全部通过（涵盖 IPv6 URL 拼接、数据模型序列化、核心状态逻辑）。
 - [ ] 运行 `flutter build apk --debug`（或真机/模拟器 `flutter run`）成功构建并安装到 Android。
 - [ ] 端到端实测：
   1. 登录页输入局域网 IPv4 / IPv6 与端口、密钥，鉴权成功后进入主页。

@@ -106,7 +106,7 @@ UDID 白名单。`ohos/AppScope/app.json5` 的 `bundleName` 或换设备都会�
 | 项 | 值 |
 |---|---|
 | profile `bundle-name` | `com.edwin.aienglishtalk` |
-| 真机 UDID（`bm get --udid`） | `<DEVICE_UDID>…FE550E`，在 `debug-info.device-ids` 白名单内 |
+| 真机 UDID（`bm get --udid`） | 必须出现在 profile 的 `debug-info.device-ids` 白名单里，否则签名无效 |
 
 ### iOS：debug 版不能从桌面启动（iOS 14+）
 
@@ -163,19 +163,21 @@ flutter build ios --profile
 `ios/Runner.xcodeproj/project.pbxproj` 里写的是 `DEVELOPMENT_TEAM` + `CODE_SIGN_STYLE = Automatic`，
 `flutter build ios` 会自动取匹配的开发证书与描述文件。
 
-**当前用的是个人账号**（免费 Apple ID）：
+仓库里**不写死任何 Team ID**（`DEVELOPMENT_TEAM` 留空），签谁的账号由每位开发者自己决定：
 
-| Team ID | 账号 | 用途 |
-|---|---|---|
-| `<TEAM_ID>` | `<APPLE_ID>` | **当前使用**（个人） |
-| `<TEAM_ID>` | <NAME> | 工作团队，已弃用 |
+- 图形界面：Xcode → target `Runner` → **Signing & Capabilities** → 选你的 Team，Xcode 会把它写回 `project.pbxproj`
+- 命令行：把 `ios/Runner.xcodeproj/project.pbxproj` 里三处 `DEVELOPMENT_TEAM = "";` 填成你的 Team ID
 
-换账号时改 `project.pbxproj` 里的三处 `DEVELOPMENT_TEAM` 即可（Xcode 里改 Signing Team 效果相同）。
+> 自己的 Team ID 可以这样查：
+> `security find-identity -v -p codesigning` 拿到证书，再用
+> `openssl x509 -noout -subject` 看 `OU=`，那就是 Team ID。
+>
+> 不要把这行提交回去 —— 它标识的是你的开发者账号。
 
 实测产物：
 
 - `codesign -dv` → `Authority=Apple Development: …`，标识 `com.edwin.aiEnglishTalk`
-- 内嵌 profile 的 `ProvisionedDevices` 包含目标机 UDID `<DEVICE_UDID>…601E`
+- 内嵌 profile 的 `ProvisionedDevices` 包含目标机 UDID（否则装不上）
 
 装真机：`xcrun devicectl device install app --device <id> build/ios/iphoneos/Runner.app`
 
@@ -197,7 +199,7 @@ flutter build ios --profile
 [README 的「iOS 侧载安装」](../README.md#ios-侧载安装不用-xcode)。
 
 **一个必须知道的坑**：`--no-codesign` 的**增量**构建会复用 DerivedData 里上次签名构建的产物。
-实测残留的 `libswift_Concurrency.dylib` 仍带着上一次的团队签名（`<TEAM_ID>`），
+实测残留的 `libswift_Concurrency.dylib` 仍带着上一次签名所用的开发者团队标识，
 而 app 根目录还会留下 `embedded.mobileprovision` 和 `_CodeSignature`。发布这种包等于泄露账号信息。
 
 所以脚本默认先 `flutter clean`，并在打包后做两道校验：

@@ -204,9 +204,9 @@ https://github.com/Edwin-wen/AiEnglishTalk/releases/tag/packages
 | 安装时卡在 `Generating...` | 双重认证没填验证码，或网络问题 |
 | 重装后数据没了 | 工具改了 Bundle ID（为避开冲突）。用原 Bundle ID 覆盖安装才会保留数据 |
 
-> 签名用的 Team 是个人账号 `<TEAM_ID>`。`--signed` 出的包内嵌证书与设备 UDID，
-> 只能自己用，`dist/` 已在 `.gitignore` 里。细节见
-> [docs/platforms.md](docs/platforms.md#ios-打包成-ipa侧载用)。
+> 仓库里不写死 Team ID，签名用你自己的开发者账号（在 Xcode 的 Signing & Capabilities 里选）。
+> `--signed` 出的包内嵌证书与设备 UDID，只能自己用，`dist/` 已在 `.gitignore` 里。
+> 细节见 [docs/platforms.md](docs/platforms.md#ios-打包成-ipa侧载用)。
 
 ## 首次连接
 
