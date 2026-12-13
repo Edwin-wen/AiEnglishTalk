@@ -16,7 +16,12 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+# The build number is the *versionCode* on Android and HarmonyOS, and
+# CFBundleVersion on iOS. It must sit in the same range DevEco uses for the HAP
+# (ohos/AppScope/app.json5 declares 1000000), otherwise a command-line or CI
+# build looks like a downgrade next to a DevEco install and `hdc install`
+# rejects it with "install version downgrade".
+version: 1.0.0+1000000
 
 # Both toolchains in this project report Dart 3.12.2:
 #   official  Flutter 3.44.9           (Android / iOS)

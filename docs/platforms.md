@@ -68,8 +68,19 @@ flutter build hap --debug
 - 先跑 `prepare_ohos.sh`。否则用官方 SDK `pub get` 过后，ArkTS 阶段会报
   `Cannot find module '<plugin>'`
 - 遇到 `install version downgrade` 时自动 `bm uninstall -k`（保留数据）再装。
-  原因是 HAP 的 versionCode 取自 `pubspec.yaml` 的 `+N`，而不是 `ohos/AppScope/app.json5`；
-  在 DevEco 里装过（versionCode 1000000）之后，命令行包就是「降级」
+
+关于 versionCode：HAP 用的是 `pubspec.yaml` 的 `+N`（经 Flutter 工具转成 versionCode），
+**不是** `ohos/AppScope/app.json5` 里的数字。两者不在同一量级时，DevEco 装过的设备会把
+命令行包认成降级。现已把 build number 定成 `1000000`（`version: 1.0.0+1000000`），
+与 app.json5 同级，因此可以直接覆盖安装：
+
+| 场景 | 结果 |
+|---|---|
+| 设备 v1 → 装 v1000000 | ✅ |
+| 设备 v1000000 → 再装 v1000000 | ✅（同版本可覆盖） |
+
+同一个 build number 也作用于 Android 的 `versionCode` 和 iOS 的 `CFBundleVersion`，
+三端保持一致。
 
 ### 鸿蒙签名
 

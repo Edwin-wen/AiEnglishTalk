@@ -13,12 +13,11 @@
 #    after that fails in ArkTS with "Cannot find module 'shared_preferences_ohos'".
 #    prepare_ohos.sh fixes the list; it is cheap, so always run it.
 #
-# 2. The HAP's versionCode comes from pubspec's build number (`version: 1.0.0+1`
-#    -> 1), *not* from ohos/AppScope/app.json5. A build installed through DevEco
-#    uses app.json5's 1000000, so a later `flutter build hap` looks like a
-#    downgrade and `hdc install -r` fails with "install version downgrade".
-#    Falling back to a data-preserving uninstall makes it installable without
-#    wiping the app's saved server profile.
+# 2. The HAP's versionCode comes from pubspec's build number, *not* from
+#    ohos/AppScope/app.json5. Those two are aligned now (both 1000000), so a
+#    plain upgrade install works. The fallback below is a safety net for the
+#    case where someone bumps app.json5 in DevEco past the pubspec build number;
+#    it uninstalls with -k so the app's saved server profile survives.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

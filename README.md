@@ -59,11 +59,12 @@ xcrun devicectl device install app --device <id> build/ios/iphoneos/Runner.app  
 1. **插件列表要先修**。用官方 SDK 跑过 `pub get`（装 Android/iOS 时就会）之后，
    `.flutter-plugins-dependencies` 里没有 `ohos` 键，直接 `flutter build hap` 会在 ArkTS 阶段报
    `Cannot find module 'shared_preferences_ohos'`。脚本会先跑 `tool/prepare_ohos.sh`。
-2. **versionCode 会打架**。HAP 的 versionCode 取自 `pubspec.yaml` 的 `+N`
-   （`version: 1.0.0+1` → `1`），**不是** `ohos/AppScope/app.json5` 里的 `1000000`。
-   所以在 DevEco 里装过一次之后，命令行构建出来的包会被判成降级：
-   `hdc install -r` 报 `install version downgrade`。脚本检测到就改用
-   `bm uninstall -k`（保留数据）再装。
+2. **versionCode 要对齐**。HAP 的 versionCode 取自 `pubspec.yaml` 的 `+N`，
+   **不是** `ohos/AppScope/app.json5` 里的值。这两个数字不在同一量级时，
+   命令行/CI 的包会被判成降级，`hdc install -r` 报 `install version downgrade`。
+   现在 `pubspec.yaml` 写的是 `version: 1.0.0+1000000`，与 DevEco 用的 `1000000` 同级，
+   可以直接覆盖安装。脚本仍保留了降级时的兜底（`bm uninstall -k` 保数据重装），
+   以防哪天有人在 DevEco 里把 versionCode 调高。
 
 **iOS 侧载（不用 Xcode）**：拿 IPA 交给 Sideloadly / AltStore 等工具签名安装，
 完整步骤见 [iOS 侧载安装](#ios-侧载安装不用-xcode)。
