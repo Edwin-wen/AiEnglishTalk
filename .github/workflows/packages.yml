@@ -128,7 +128,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build signed hap
+      # `ohos/.sign/` is gitignored, so a fresh checkout never has it and the
+      # build would silently emit an *unsigned* hap (uninstallable). On this
+      # self-hosted machine the config lives outside the repo; copy it in.
+      - name: Restore signing config
+        run: |
+          set -euo pipefail
+          if [ -f ohos/.sign/sign-config.json5 ]; then
+            echo "signing config already present"
+            exit 0
+          fi
+          src="${AITALK_SIGN_CONFIG:-$HOME/.config/aitalk/sign-config.json5}"
+          if [ -f "$src" ]; then
+            mkdir -p ohos/.sign
+            cp "$src" ohos/.sign/sign-config.json5
+            echo "restored signing config from $src"
+          else
+            echo "::warning::no signing config at $src; the hap will be unsigned and cannot be installed"
+          fi
+
+      - name: Build hap
         run: |
           set -euo pipefail
           source tool/env.sh
@@ -137,10 +156,15 @@ jobs:
           # hvigor fails on a missing `plugins.ohos` key.
           ./tool/prepare_ohos.sh
           flutter build hap --debug
+
           version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
           version="${version%%+*}"
+          # Do not assume the file name: it is -signed only when signing worked.
+          hap="$(ls -t build/ohos/hap/*.hap | head -1)"
+          kind="$(basename "$hap" | sed -E 's/^entry-default-(.*)\.hap$/\1/')"
           mkdir -p dist
-          cp build/ohos/hap/entry-default-signed.hap "dist/AiEnglishTalk-${version}.hap"
+          cp "$hap" "dist/AiEnglishTalk-${version}-${kind}.hap"
+          echo "packaged $(basename "$hap") as AiEnglishTalk-${version}-${kind}.hap"
           ls -lh dist
 
       - uses: actions/upload-artifact@v4
