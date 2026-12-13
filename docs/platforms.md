@@ -47,14 +47,29 @@ flutter build apk --debug
 source tool/env.sh && use_official
 flutter build ios --debug --no-codesign
 
-# HarmonyOS
+# HarmonyOS：一条命令完成 编译 + 安装 + 拉起
+./tool/install_ohos.sh
+# 等价于：
+#   source tool/env.sh && use_ohos
+#   ./tool/prepare_ohos.sh
+#   flutter build hap --debug
+#   hdc install -r build/ohos/hap/entry-default-signed.hap
+#   hdc shell aa start -a EntryAbility -b com.edwin.aienglishtalk
+
+# 只构建不安装
 source tool/env.sh && use_ohos
 flutter build hap --debug
 # 产物（签名配置就位时）：build/ohos/hap/entry-default-signed.hap
 # 未配置签名时：ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
-# 装真机：hdc install -r build/ohos/hap/entry-default-signed.hap
-# 起应用：hdc shell aa start -a EntryAbility -b com.edwin.aienglishtalk
 ```
+
+`tool/install_ohos.sh` 额外处理了两件事，手搓很容易漏：
+
+- 先跑 `prepare_ohos.sh`。否则用官方 SDK `pub get` 过后，ArkTS 阶段会报
+  `Cannot find module '<plugin>'`
+- 遇到 `install version downgrade` 时自动 `bm uninstall -k`（保留数据）再装。
+  原因是 HAP 的 versionCode 取自 `pubspec.yaml` 的 `+N`，而不是 `ohos/AppScope/app.json5`；
+  在 DevEco 里装过（versionCode 1000000）之后，命令行包就是「降级」
 
 ### 鸿蒙签名
 

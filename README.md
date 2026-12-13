@@ -48,11 +48,22 @@ flutter_env     # 当前生效的工具链
 装真机：
 
 ```sh
-hdc install -r build/ohos/hap/entry-default-signed.hap   # 鸿蒙
-hdc shell aa start -a EntryAbility -b com.edwin.aienglishtalk
+./tool/install_ohos.sh     # 鸿蒙：编译 + 安装 + 拉起，一条命令
 
 xcrun devicectl device install app --device <id> build/ios/iphoneos/Runner.app  # iOS
 ```
+
+**鸿蒙装真机**就用 `./tool/install_ohos.sh`（`--release` / `--no-launch` 可选）。
+它替你处理了两个手搓容易踩的坑：
+
+1. **插件列表要先修**。用官方 SDK 跑过 `pub get`（装 Android/iOS 时就会）之后，
+   `.flutter-plugins-dependencies` 里没有 `ohos` 键，直接 `flutter build hap` 会在 ArkTS 阶段报
+   `Cannot find module 'shared_preferences_ohos'`。脚本会先跑 `tool/prepare_ohos.sh`。
+2. **versionCode 会打架**。HAP 的 versionCode 取自 `pubspec.yaml` 的 `+N`
+   （`version: 1.0.0+1` → `1`），**不是** `ohos/AppScope/app.json5` 里的 `1000000`。
+   所以在 DevEco 里装过一次之后，命令行构建出来的包会被判成降级：
+   `hdc install -r` 报 `install version downgrade`。脚本检测到就改用
+   `bm uninstall -k`（保留数据）再装。
 
 **iOS 侧载（不用 Xcode）**：拿 IPA 交给 Sideloadly / AltStore 等工具签名安装，
 完整步骤见 [iOS 侧载安装](#ios-侧载安装不用-xcode)。
@@ -218,7 +229,8 @@ android/         Gradle 工程
 ios/             Xcode 工程
 ohos/            DevEco 工程 + 自带的 ArkTS 音频插件
 integration_test/ 真机集成测试（音频回放、真实网络链路）
-tool/            env.sh（切 SDK）、prepare_ohos.sh（修复插件列表）、mock_gateway.py
+tool/            env.sh（切 SDK）、prepare_ohos.sh（修复插件列表）
+                 install_ohos.sh（鸿蒙编译+安装）、build_ipa.sh、mock_gateway.py
 docs/            接口、界面、实现计划、三端适配
 backend/         Colab 部署脚本与 notebook
 ```
